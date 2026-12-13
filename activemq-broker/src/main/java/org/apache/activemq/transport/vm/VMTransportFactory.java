@@ -36,8 +36,10 @@ import org.apache.activemq.transport.TransportServer;
 import org.apache.activemq.util.IOExceptionSupport;
 import org.apache.activemq.util.IntrospectionSupport;
 import org.apache.activemq.util.ServiceSupport;
+import org.apache.activemq.util.TypedFactoryFinder;
 import org.apache.activemq.util.URISupport;
 import org.apache.activemq.util.URISupport.CompositeData;
+import org.apache.activemq.wireformat.WireFormatFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -216,6 +218,18 @@ public class VMTransportFactory extends TransportFactory {
             }
         }
         return broker;
+    }
+
+    @Override
+    protected WireFormatFactory createWireFormatFactory(Map<String, String> options) throws IOException {
+        // do not let the wireFormat option escape the configured FactoryFinder directory
+        final String wireFormat = options.get("wireFormat");
+        try {
+            TypedFactoryFinder.validateKey(wireFormat);
+        } catch (InstantiationException e) {
+            throw IOExceptionSupport.create("Could not create wire format factory for: " + wireFormat + ", reason: " + e, e);
+        }
+        return super.createWireFormatFactory(options);
     }
 
     @Override

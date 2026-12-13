@@ -24,6 +24,7 @@ import java.util.Set;
 
 import org.apache.activemq.transport.Transport;
 import org.apache.activemq.transport.TransportFactory;
+import org.apache.activemq.transport.TransportFactorySupport;
 import org.apache.activemq.util.URISupport;
 
 /**
@@ -81,6 +82,7 @@ public final class NetworkBridgeFactory implements BridgeFactory {
     }
 
     private static Transport createLocalTransport(URI uri, boolean async) throws Exception {
+        TransportFactorySupport.validateFactoryKeys(uri);
         HashMap<String, String> map = new HashMap<String, String>(URISupport.parseParameters(uri));
         map.put("async", String.valueOf(async));
         map.put("create", "false"); // we don't want a vm connect during shutdown to trigger a broker create
