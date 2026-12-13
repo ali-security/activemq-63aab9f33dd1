@@ -17,12 +17,19 @@
 package org.apache.activemq.security;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 
+import java.security.Principal;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Function;
+import javax.security.auth.Subject;
+import org.apache.activemq.broker.BrokerPlugin;
 import org.apache.activemq.broker.BrokerService;
+import org.apache.activemq.broker.ConnectionContext;
 import org.apache.activemq.broker.EmptyBroker;
 import org.apache.activemq.broker.region.RegionBroker;
 import org.apache.activemq.command.ActiveMQDestination;
@@ -30,6 +37,7 @@ import org.apache.activemq.command.ActiveMQQueue;
 import org.apache.activemq.command.ActiveMQTempQueue;
 import org.apache.activemq.command.ActiveMQTempTopic;
 import org.apache.activemq.command.ActiveMQTopic;
+import org.apache.activemq.command.DestinationInfo;
 import org.apache.activemq.filter.DestinationMap;
 import org.apache.activemq.jaas.GroupPrincipal;
 import org.apache.activemq.jaas.UserPrincipal;
@@ -73,7 +81,83 @@ public class AuthorizationBrokerTest {
         testTempAcls(broker::getWriteACLs);
         testAclsMixed(broker::getWriteACLs);
     }
-    
+
+    @Test
+    public void testRemoveExistingDestinationRequiresAdmin() throws Exception {
+        final ActiveMQDestination[] existing = new ActiveMQDestination[] {q("USER2.dest.1"), t("USER2.dest.1")};
+
+        BrokerService brokerService = new BrokerService();
+        brokerService.setPersistent(false);
+        brokerService.setUseJmx(false);
+        brokerService.setAdvisorySupport(false);
+        brokerService.setSchedulerSupport(false);
+        brokerService.setDestinations(existing);
+        brokerService.setPlugins(new BrokerPlugin[] {new AuthorizationPlugin(createAuthorizationMap())});
+        brokerService.start();
+        brokerService.waitUntilStarted();
+        try {
+            AuthorizationBroker authzBroker = (AuthorizationBroker) brokerService.getBroker().getAdaptor(AuthorizationBroker.class);
+            assertNotNull(authzBroker);
+
+            ConnectionContext user1Context = createUserContext(brokerService, "user1", USER1);
+            ConnectionContext user2Context = createUserContext(brokerService, "user2", USER2);
+
+            for (ActiveMQDestination dest : existing) {
+                assertNotNull(authzBroker.getDestinationMap(dest).get(dest));
+
+                // A user without admin rights must not be able to remove an existing destination
+                try {
+                    authzBroker.removeDestination(user1Context, dest, 0);
+                    fail("user1 should not be able to remove " + dest);
+                } catch (SecurityException expected) {
+                }
+                assertNotNull(authzBroker.getDestinationMap(dest).get(dest));
+
+                try {
+                    authzBroker.removeDestinationInfo(user1Context,
+                            new DestinationInfo(null, DestinationInfo.REMOVE_OPERATION_TYPE, dest));
+                    fail("user1 should not be able to remove " + dest);
+                } catch (SecurityException expected) {
+                }
+                assertNotNull(authzBroker.getDestinationMap(dest).get(dest));
+
+                // Looking up an existing destination does not require admin rights
+                assertNotNull(authzBroker.addDestination(user1Context, dest, false));
+            }
+
+            // Removing a destination that does not exist is a no-op and is allowed
+            authzBroker.removeDestination(user1Context, q("USER2.noexist"), 0);
+            authzBroker.removeDestinationInfo(user1Context,
+                    new DestinationInfo(null, DestinationInfo.REMOVE_OPERATION_TYPE, t("USER2.noexist")));
+
+            // Creating a destination that does not exist still requires admin rights
+            try {
+                authzBroker.addDestination(user1Context, q("USER2.dest.new"), true);
+                fail("user1 should not be able to create USER2.dest.new");
+            } catch (SecurityException expected) {
+            }
+            assertNull(authzBroker.getDestinationMap(q("USER2.dest.new")).get(q("USER2.dest.new")));
+
+            // A user with admin rights can remove existing destinations
+            authzBroker.removeDestination(user2Context, existing[0], 0);
+            assertNull(authzBroker.getDestinationMap(existing[0]).get(existing[0]));
+            authzBroker.removeDestinationInfo(user2Context,
+                    new DestinationInfo(null, DestinationInfo.REMOVE_OPERATION_TYPE, existing[1]));
+            assertNull(authzBroker.getDestinationMap(existing[1]).get(existing[1]));
+        } finally {
+            brokerService.stop();
+            brokerService.waitUntilStopped();
+        }
+    }
+
+    private static ConnectionContext createUserContext(BrokerService brokerService, String userName, Principal principal) throws Exception {
+        Subject subject = new Subject();
+        subject.getPrincipals().add(principal);
+        ConnectionContext context = brokerService.getAdminConnectionContext().copy();
+        context.setSecurityContext(new JaasAuthenticationBroker.JaasSecurityContext(userName, subject));
+        return context;
+    }
+
     private void testAcls(Function<ActiveMQDestination, Set<?>> acls) throws Exception {
         // Each user has access to their own dest
         assertEquals(setOf(ADMINS, USER1), acls.apply(q("USER1.dest.1")));
