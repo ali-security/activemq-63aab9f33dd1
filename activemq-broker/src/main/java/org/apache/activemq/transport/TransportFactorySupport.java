@@ -19,6 +19,7 @@ package org.apache.activemq.transport;
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.BrokerServiceAware;
 import org.apache.activemq.broker.SslContext;
+import org.apache.activemq.transport.nio.BrokerNIOSSLTransportFactory;
 import org.apache.activemq.util.IOExceptionSupport;
 import org.apache.activemq.util.TypedFactoryFinder;
 import org.apache.activemq.util.URISupport;
@@ -40,7 +41,7 @@ public class TransportFactorySupport {
 
     public static TransportServer bind(BrokerService brokerService, URI location) throws IOException {
         validateFactoryKeys(location);
-        TransportFactory tf = TransportFactory.findTransportFactory(location);
+        TransportFactory tf = BrokerNIOSSLTransportFactory.forBroker(TransportFactory.findTransportFactory(location));
         if( brokerService!=null && tf instanceof BrokerServiceAware) {
             ((BrokerServiceAware)tf).setBrokerService(brokerService);
         }

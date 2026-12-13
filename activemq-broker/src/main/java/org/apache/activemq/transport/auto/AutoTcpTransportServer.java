@@ -43,6 +43,7 @@ import org.apache.activemq.transport.InactivityIOException;
 import org.apache.activemq.transport.Transport;
 import org.apache.activemq.transport.TransportFactory;
 import org.apache.activemq.transport.TransportServer;
+import org.apache.activemq.transport.nio.BrokerNIOSSLTransportFactory;
 import org.apache.activemq.transport.protocol.AmqpProtocolVerifier;
 import org.apache.activemq.transport.protocol.MqttProtocolVerifier;
 import org.apache.activemq.transport.protocol.OpenWireProtocolVerifier;
@@ -119,7 +120,7 @@ public class AutoTcpTransportServer extends TcpTransportServer {
         if (tf == null) {
             // Try to load if from a META-INF property.
             try {
-                tf = TRANSPORT_FACTORY_FINDER.newInstance(scheme);
+                tf = BrokerNIOSSLTransportFactory.forBroker(TRANSPORT_FACTORY_FINDER.newInstance(scheme));
                 if (options != null) {
                     IntrospectionSupport.setProperties(tf, options);
                 }

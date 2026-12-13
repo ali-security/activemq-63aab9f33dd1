@@ -24,6 +24,7 @@ import org.apache.activemq.transport.TransportFactory;
 import org.apache.activemq.transport.TransportFactorySupport;
 import org.apache.activemq.transport.TransportFilter;
 import org.apache.activemq.transport.TransportServer;
+import org.apache.activemq.transport.nio.BrokerNIOSSLTransportFactory;
 import org.apache.activemq.util.ServiceStopper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -145,7 +146,7 @@ public class ProxyConnector implements Service {
             throw new IllegalArgumentException("You must specify either a server or the bind property");
         }
         TransportFactorySupport.validateFactoryKeys(bind);
-        return TransportFactory.bind(bind);
+        return BrokerNIOSSLTransportFactory.forBroker(TransportFactory.findTransportFactory(bind)).doBind(bind);
     }
 
     private Transport createRemoteTransport(final Transport local) throws Exception {
